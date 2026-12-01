@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GTA 3D - مدينة الشمس والتكتك والأسلحة</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;900&family=Orbitron:wght@700;900&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #7dd3fc;
+            font-family: 'Cairo', sans-serif;
+        }
+
+        #game-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .gta-font {
+            font-family: 'Orbitron', 'Cairo', sans-serif;
+            text-shadow: 2px 2px 0px #000, -1px -1px 0px #000, 1px -1px 0px #000, -1px 1px 0px #000;
+        }
+
+        .hud-shadow {
+            text-shadow: 1.5px 1.5px 2px rgba(0, 0, 0, 0.95);
+        }
+
+        .star-active {
+            color: #fbbf24;
+            filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.95));
+            animation: starPulse 0.8s infinite alternate;
+        }
+
+        .star-flashing {
+            animation: starFlash 0.35s infinite alternate;
+        }
+
+        .star-inactive {
+            color: rgba(255, 255, 255, 0.25);
+            filter: drop-shadow(1px 1px 1px rgba(0,0,0,0.8));
+        }
+
+        @keyframes starPulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.16); }
+        }
+
+        @keyframes starFlash {
+            0% { color: #fbbf24; opacity: 1; }
+            50% { color: #ef4444; opacity: 0.4; }
+            100% { color: #3b82f6; opacity: 1; }
+        }
+
+        /* Circular Radar Minimap */
+        #minimap-wrapper {
+            position: fixed;
+            bottom: 16px;
+            left: 16px;
+            width: 145px;
+            height: 145px;
+            border-radius: 50%;
+            border: 4px solid rgba(15, 23, 42, 0.92);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.7), inset 0 0 15px rgba(0,0,0,0.85);
+            overflow: hidden;
+            z-index: 20;
+            background: #1e293b;
+        }
+
+        @media (min-width: 768px) {
+            #minimap-wrapper {
+                width: 180px;
+                height: 180px;
+                bottom: 22px;
+                left: 22px;
+            }
+        }
+
+        #minimap-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* Crosshair Reticle */
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 26px;
+            height: 26px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 15;
+            transition: transform 0.08s ease;
+        }
+
+        #siren-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        /* Wasted Overlay */
+        #wasted-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 45;
+            background: rgba(127, 29, 29, 0.55);
+            backdrop-filter: grayscale(85%) blur(3px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+        }
+
+        .touch-btn {
+            background: rgba(15, 23, 42, 0.7);
+            backdrop-filter: blur(6px);
+            border: 2px solid rgba(255, 255, 255, 0.28);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+            transition: transform 0.08s ease, background 0.1s ease;
+        }
+        .touch-btn:active, .touch-btn.pressed {
+            transform: scale(0.92);
+            background: rgba(251, 191, 36, 0.45);
+            border-color: #fbbf24;
+        }
+
+        #joystick-zone {
+            position: fixed;
+            bottom: 175px;
+            left: 18px;
+            width: 115px;
+            height: 115px;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.38);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            z-index: 25;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        @media (min-width: 1024px) {
+            #joystick-zone {
+                bottom: 215px;
+            }
+        }
+
+        #joystick-knob {
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #ffffff, #94a3b8);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            pointer-events: none;
+            transform: translate(0px, 0px);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Viewport -->
+    <div id="game-container"></div>
+
+    <!-- Center Aiming Crosshair -->
+    <div id="crosshair" class="hidden">
+        <svg viewBox="0 0 32 32" class="w-full h-full drop-shadow">
+            <circle cx="16" cy="16" r="10" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="1.8"/>
+            <circle cx="16" cy="16" r="2" fill="#ef4444"/>
+            <line x1="16" y1="1" x2="16" y2="6" stroke="white" stroke-width="1.8"/>
+            <line x1="16" y1="26" x2="16" y2="31" stroke="white" stroke-width="1.8"/>
+            <line x1="1" y1="16" x2="6" y2="16" stroke="white" stroke-width="1.8"/>
+            <line x1="26" y1="16" x2="31" y2="16" stroke="white" stroke-width="1.8"/>
+        </svg>
+    </div>
+
+    <!-- Police Siren Edge Flash -->
+    <div id="siren-overlay"></div>
+
+    <!-- Wasted Screen -->
+    <div id="wasted-overlay">
+        <div class="text-6xl md:text-8xl font-black text-rose-500 gta-font tracking-widest mb-3 animate-bounce">WASTED</div>
+        <div class="text-white text-lg md:text-2xl font-bold bg-slate-950/80 px-6 py-2 rounded-2xl border border-white/20">
+            تم نقلك إلى المستشفى... جاري العودة للشارع
+        </div>
+    </div>
+
+    <!-- Intro Start Screen -->
+    <div id="start-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+        <div class="max-w-xl w-full bg-slate-900/95 border-2 border-amber-500/75 rounded-3xl p-6 md:p-8 text-center shadow-2xl">
+            <div class="inline-block px-4 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold mb-3 tracking-wider">
+                SUN CITY 3D • تكتك • أسلحة • عالم مزدحم وبوتات
+            </div>
+            <h1 class="text-4xl md:text-5xl font-black text-white gta-font mb-2 tracking-wide">
+                BAGHDAD <span class="text-amber-400">GTA 3D</span>
+            </h1>
+            <p class="text-slate-300 text-xs md:text-sm mb-5 leading-relaxed">
+                استكشف مدينة نهارية مزدحمة بالمشاة والمركبات والبوتات المسلحة، قُد التكتك والسيارات الرياضية، واستخدم ترسانة الأسلحة في مواجهات الشرطة والعصابات!
+            </p>
+
+            <div class="grid grid-cols-2 gap-2.5 text-right bg-slate-800/85 rounded-2xl p-4 mb-6 text-xs md:text-sm border border-slate-700">
+                <div><span class="text-amber-400 font-bold">W A S D / الأسهم:</span> الحركة والقيادة</div>
+                <div><span class="text-amber-400 font-bold">F أو E:</span> ركوب التكتك أو السيارة</div>
+                <div><span class="text-amber-400 font-bold">نقر يسار / زر النار:</span> إطلاق النار</div>
+                <div><span class="text-amber-400 font-bold">1 - 4 / زر السلاح:</span> تبديل الأسلحة</div>
+                <div><span class="text-amber-400 font-bold">Space:</span> قفز / تفحيط (فرامل يد)</div>
+                <div><span class="text-amber-400 font-bold">سحب الماوس:</span> تحريك الكاميرا والتصويب</div>
+            </div>
+
+            <button id="btn-start-game" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-lg md:text-xl shadow-lg shadow-amber-500/30 transition transform active:scale-95 cursor-pointer">
+                دخول المدينة الآن 🛺🔥
+            </button>
+        </div>
+    </div>
+
+    <!-- Top Right GTA HUD: Money, Health/Armor, Weapon Selector, Wanted Stars -->
+    <div id="hud-top-right" class="fixed top-3 right-3 z-20 flex flex-col items-end gap-2">
+        <!-- Money, Kills & Clock -->
+        <div class="flex items-center gap-2.5 bg-slate-950/65 backdrop-blur-sm px-3.5 py-1.5 rounded-2xl border border-white/15 pointer-events-none">
+            <span id="hud-clock" class="text-slate-200 font-bold text-xs md:text-sm gta-font">14:30</span>
+            <span class="text-rose-400 font-bold text-xs md:text-sm">💀 <span id="hud-kills">0</span></span>
+            <span class="text-emerald-400 font-black text-base md:text-xl gta-font" id="hud-money">$25,400</span>
+        </div>
+
+        <!-- Health & Armor -->
+        <div class="flex flex-col gap-1.5 w-40 md:w-48 bg-slate-950/65 backdrop-blur-sm p-2 rounded-2xl border border-white/15 pointer-events-none">
+            <div class="flex items-center gap-2">
+                <span class="text-[10px] font-bold text-emerald-400 w-7">HP</span>
+                <div class="flex-1 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-black">
+                    <div id="health-bar" class="h-full bg-gradient-to-r from-emerald-500 to-lime-400 transition-all duration-150" style="width: 100%;"></div>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-[10px] font-bold text-sky-400 w-7">ARM</span>
+                <div class="flex-1 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-black">
+                    <div id="armor-bar" class="h-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-150" style="width: 80%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Weapon Selector Widget (Clickable & Keyboard 1-4) -->
+        <div id="weapon-hud" class="flex items-center gap-1.5 bg-slate-950/75 backdrop-blur-md p-1.5 rounded-2xl border border-amber-400/40 shadow-lg">
+            <button data-weapon="0" class="weapon-slot px-2 py-1 rounded-xl text-xs font-bold bg-amber-500 text-slate-950 cursor-pointer" title="قبضة (1)">👊</button>
+            <button data-weapon="1" class="weapon-slot px-2 py-1 rounded-xl text-xs font-bold text-white hover:bg-white/10 cursor-pointer" title="مسدس (2)">🔫</button>
+            <button data-weapon="2" class="weapon-slot px-2 py-1 rounded-xl text-xs font-bold text-white hover:bg-white/10 cursor-pointer" title="كلاشنكوف AK-47 (3)">🧨 AK</button>
+            <button data-weapon="3" class="weapon-slot px-2 py-1 rounded-xl text-xs font-bold text-white hover:bg-white/10 cursor-pointer" title="آر بي جي RPG (4)">🚀 RPG</button>
+        </div>
+        <div id="weapon-label" class="text-[11px] font-bold text-amber-300 bg-slate-950/65 px-2.5 py-0.5 rounded-lg pointer-events-none">
+            السلاح: قبضة يد • ∞
+        </div>
+
+        <!-- 5 Wanted Stars -->
+        <div id="wanted-stars" class="flex items-center gap-1 bg-slate-950/65 backdrop-blur-sm px-3 py-1 rounded-2xl border border-white/15 pointer-events-none" dir="ltr">
+            <svg class="w-5 h-5 md:w-6 md:h-6 star-inactive" data-star="1" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+            <svg class="w-5 h-5 md:w-6 md:h-6 star-inactive" data-star="2" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+            <svg class="w-5 h-5 md:w-6 md:h-6 star-inactive" data-star="3" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+            <svg class="w-5 h-5 md:w-6 md:h-6 star-inactive" data-star="4" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+            <svg class="w-5 h-5 md:w-6 md:h-6 star-inactive" data-star="5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+        </div>
+
+        <div id="police-status" class="hidden px-3 py-1 rounded-xl bg-rose-600/90 text-white text-[11px] font-bold border border-rose-300 shadow-lg animate-pulse pointer-events-none">
+            🚨 الشرطة تطاردك!
+        </div>
+    </div>
+
+    <!-- Top Left Quick Action Buttons -->
+    <div class="fixed top-3 left-3 z-20 flex flex-wrap gap-1.5 max-w-[52vw]">
+        <button id="btn-spawn-tuktuk" class="touch-btn px-2.5 py-1.5 rounded-xl text-amber-300 text-xs font-bold flex items-center gap-1 cursor-pointer" title="طلب تكتك قريب">
+            <span>🛺</span>
+            <span>تكتك</span>
+        </button>
+        <button id="btn-chaos" class="touch-btn px-2.5 py-1.5 rounded-xl text-white text-xs font-bold flex items-center gap-1 cursor-pointer" title="إثارة شغب (+1 نجمة)">
+            <span>🚨</span>
+            <span>شرطة (+★)</span>
+        </button>
+        <button id="btn-reset-pos" class="touch-btn px-2.5 py-1.5 rounded-xl text-white text-xs font-bold flex items-center gap-1 cursor-pointer" title="العودة للساحة">
+            <span>📍</span>
+            <span>الساحة</span>
+        </button>
+    </div>
+
+    <!-- Vehicle Entry Prompt -->
+    <div id="action-prompt" class="fixed top-24 left-1/2 -translate-x-1/2 z-20 pointer-events-none opacity-0 transition-opacity duration-200">
+        <div id="action-prompt-text" class="bg-slate-950/85 text-amber-300 border border-amber-400/50 px-5 py-2 rounded-2xl text-xs md:text-sm font-bold shadow-xl hud-shadow">
+            اضغط <span class="bg-amber-400 text-slate-950 px-2 py-0.5 rounded-lg mx-1">F</span> للركوب
+        </div>
+    </div>
+
+    <!-- Toast Notification Banner -->
+    <div id="toast-banner" class="fixed top-36 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-all duration-300">
+        <div id="toast-text" class="bg-slate-900/95 text-white border border-white/20 px-4 py-2 rounded-xl text-xs md:text-sm font-bold shadow-lg"></div>
+    </div>
+
+    <!-- Bottom Left Circular Minimap Radar -->
+    <div id="minimap-wrapper">
+        <canvas id="minimap-canvas" width="200" height="200"></canvas>
+        <div class="absolute top-1.5 left-1/2 -translate-x-1/2 bg-slate-950/80 text-white text-[10px] font-black px-1.5 rounded">N</div>
+        <div class="absolute bottom-1.5 left-1/2 -translate-x-1/2 bg-slate-950/75 text-[9px] text-slate-300 px-1.5 rounded whitespace-nowrap">
+            🟡 تكتك • 🔴 بوتات • 🔵 شرطة
+        </div>
+    </div>
+
+    <!-- Speedometer & Vehicle HP (Visible when driving) -->
+    <div id="speedometer" class="hidden fixed bottom-5 left-44 md:left-52 z-20 bg-slate-950/80 backdrop-blur-md border border-white/20 rounded-2xl px-3.5 py-2 text-center pointer-events-none">
+        <div id="vehicle-name-tag" class="text-[10px] font-bold text-amber-300 mb-0.5">تكتك بغداد</div>
+        <div id="speed-value" class="text-2xl md:text-3xl font-black text-white gta-font leading-none">0</div>
+        <div class="text-[10px] font-bold text-slate-300 tracking-widest mt-0.5">KM/H • <span id="gear-value" class="text-emerald-400">D1</span></div>
+    </div>
+
+    <!-- Virtual Joystick for Touch -->
+    <div id="joystick-zone" class="lg:opacity-75 hover:opacity-100">
+        <div id="joystick-knob"></div>
+    </div>
+
+    <!-- Right-Side Action Controls (Shoot, Weapon Cycle, Enter Vehicle, Gas, Brake, Drift/Jump) -->
+    <div class="fixed bottom-4 right-3 z-20 flex flex-col items-end gap-2">
+        <div class="flex items-center gap-2">
+            <!-- Cycle Weapon Button -->
+            <button id="touch-weapon-next" class="touch-btn w-13 h-13 md:w-14 md:h-14 p-2.5 rounded-2xl flex flex-col items-center justify-center text-sky-300 font-black text-[11px] cursor-pointer">
+                <span class="text-lg">🔄</span>
+                <span>سلاح</span>
+            </button>
+            <!-- Fire / Attack Button -->
+            <button id="touch-fire" class="touch-btn w-16 h-16 md:w-18 md:h-18 p-2 rounded-2xl flex flex-col items-center justify-center text-rose-400 border-rose-500/60 font-black text-xs cursor-pointer">
+                <span class="text-2xl">🔥</span>
+                <span>إطلاق</span>
+            </button>
+            <!-- Enter / Exit Vehicle -->
+            <button id="touch-enter-car" class="touch-btn w-14 h-14 md:w-16 md:h-16 rounded-2xl flex flex-col items-center justify-center text-amber-300 font-black text-[11px] cursor-pointer">
+                <span class="text-xl">🛺</span>
+                <span>ركوب</span>
+            </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- Brake / Reverse -->
+            <button id="touch-brake" class="touch-btn w-13 h-13 md:w-15 md:h-15 p-2.5 rounded-2xl flex flex-col items-center justify-center text-rose-300 font-black text-[11px] cursor-pointer">
+                <span class="text-base">🛑</span>
+                <span id="label-brake">خلف</span>
+            </button>
+            <!-- Jump / Handbrake Drift -->
+            <button id="touch-drift" class="touch-btn w-13 h-13 md:w-15 md:h-15 p-2.5 rounded-2xl flex flex-col items-center justify-center text-cyan-300 font-black text-[11px] cursor-pointer">
+                <span class="text-base">⚡</span>
+                <span id="label-drift">قفز</span>
+            </button>
+            <!-- Gas / Sprint -->
+            <button id="touch-gas" class="touch-btn w-16 h-16 md:w-18 md:h-18 rounded-2xl flex flex-col items-center justify-center text-emerald-400 font-black text-xs cursor-pointer">
+                <span class="text-xl">⬆️</span>
+                <span id="label-gas">تقدم</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * BAGHDAD GTA 3D - Crowded Open World, Tuk-Tuks, Weapons & Smart AI Bots
+         * ============================================================================
+         */
+
+        // --- PROCEDURAL WEB AUDIO ENGINE (Gunshots, RPG Explosions, Horn, Sirens) ---
+        class SoundFX {
+            constructor() {
+                this.ctx = null;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+            playGunshot(isRifle = false) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                // Noise burst for gunshot crack
+                const bufferSize = this.ctx.sampleRate * (isRifle ? 0.14 : 0.1);
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(isRifle ? 950 : 1300, now);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(isRifle ? 0.28 : 0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + (isRifle ? 0.14 : 0.1));
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+            playExplosion() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const duration = 0.85;
+                const bufferSize = this.ctx.sampleRate * duration;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.32));
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(340, now);
+                filter.frequency.exponentialRampToValueAtTime(45, now + duration);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.55, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + duration);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+            playTukTukHorn() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                [0, 0.14].forEach(offset => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(420, now + offset);
+                    osc.frequency.linearRampToValueAtTime(390, now + offset + 0.1);
+                    gain.gain.setValueAtTime(0.12, now + offset);
+                    gain.gain.exponentialRampToValueAtTime(0.005, now + offset + 0.11);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + offset);
+                    osc.stop(now + offset + 0.11);
+                });
+            }
+        }
+        const sfx = new SoundFX();
+
+        // --- CITY & WORLD CONSTANTS ---
+        const BLOCK_SIZE = 56;
+        const ROAD_WIDTH = 16;
+        const GRID_CELL = BLOCK_SIZE + ROAD_WIDTH; // 72 units
+        const GRID_RANGE = 3; // -3 to +3 grid blocks
+
+        // Weapon Definitions
+        const WEAPONS = [
+            { id: 0, name: 'قبضة يد', ammo: '∞', fireRate: 0.42, damage: 35, range: 2.8, speed: 0, auto: false },
+            { id: 1, name: 'مسدس 9mm', ammo: '∞', fireRate: 0.24, damage: 45, range: 85, speed: 135, auto: false },
+            { id: 2, name: 'كلاشنكوف AK-47', ammo: '∞', fireRate: 0.10, damage: 34, range: 105, speed: 165, auto: true },
+            { id: 3, name: 'قاذفة RPG-7', ammo: '∞', fireRate: 1.15, damage: 220, range: 130, speed: 68, auto: false, explosive: true }
+        ];
+
+        const gameState = {
+            started: false,
+            wasted: false,
+            money: 25400,
+            kills: 0,
+            health: 100,
+            armor: 80,
+            wantedStars: 0,
+            wantedHeat: 0,
+            timeMinutes: 14 * 60 + 30,
+            inVehicle: null,
+            nearestVehicle: null,
+            currentWeapon: 2, // Start with AK-47 ready or switchable!
+            lastShotTime: 0,
+            isFiring: false,
+            cameraYaw: Math.PI,
+            cameraPitch: 0.25,
+            isDraggingCamera: false,
+            lastPointerX: 0,
+            lastPointerY: 0,
+            sirenTimer: 0,
+            toastTimeout: null
+        };
+
+        const keys = {};
+        const touchInput = { joyX: 0, joyY: 0, gas: false, brake: false, drift: false };
+
+        // World Entity Collections
+        const staticColliders = [];
+        const destructibleProps = [];
+        const vehicles = [];
+        const policeCars = [];
+        const npcs = [];              // Pedestrians, Armed Rival Bots, Armed Cops
+        const projectiles = [];       // Bullets & RPG Rockets
+        const particles = [];         // Explosions, muzzle flashes, smoke
+        const buildingFootprints = [];
+
+        let scene, camera, renderer, sunLight, hemiLight;
+        let playerGroup, playerParts = {}, playerWeaponMeshes = [];
+        const playerPhysics = {
+            pos: new THREE.Vector3(0, 0, 8),
+            vel: new THREE.Vector3(0, 0, 0),
+            yaw: 0,
+            onGround: true,
+            radius: 0.55,
+            walkCycle: 0,
+            punchAnim: 0
+        };
+
+        const clock = new THREE.Clock();
+
+        // --- PROCEDURAL TEXTURE GENERATORS ---
+        function createBuildingTexture(baseColorHex, windowLitRatio = 0.28) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = baseColorHex;
+            ctx.fillRect(0, 0, 256, 512);
+
+            ctx.fillStyle = 'rgba(0,0,0,0.14)';
+            for (let x = 0; x < 256; x += 32) ctx.fillRect(x, 0, 4, 512);
+
+            const cols = 6, rows = 14, padX = 10, padY = 10;
+            const winW = (256 - padX * (cols + 1)) / cols;
+            const winH = (512 - padY * (rows + 1)) / rows;
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const x = padX + c * (winW + padX);
+                    const y = padY + r * (winH + padY);
+                    const grad = ctx.createLinearGradient(x, y, x + winW, y + winH);
+                    if (Math.random() < windowLitRatio) {
+                        grad.addColorStop(0, '#bae6fd');
+                        grad.addColorStop(1, '#38bdf8');
+                    } else {
+                        grad.addColorStop(0, '#1e293b');
+                        grad.addColorStop(1, '#0f172a');
+                    }
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(x, y, winW, winH);
+                    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(x, y, winW, winH);
+                }
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createRoadTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#272a30';
+            ctx.fillRect(0, 0, 512, 512);
+
+            for (let i = 0; i < 5500; i++) {
+                const shade = 30 + Math.floor(Math.random() * 24);
+                ctx.fillStyle = `rgb(${shade},${shade},${shade + 4})`;
+                ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+            }
+
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(16, 0, 6, 512);
+            ctx.fillRect(490, 0, 6, 512);
+
+            ctx.fillStyle = '#facc15';
+            for (let y = 16; y < 512; y += 64) {
+                ctx.fillRect(250, y, 4, 36);
+                ctx.fillRect(258, y, 4, 36);
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.anisotropy = 8;
+            return tex;
+        }
+
+        function createCrosswalkTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#272a30';
+            ctx.fillRect(0, 0, 256, 256);
+            ctx.fillStyle = '#f8fafc';
+            for (let x = 24; x < 232; x += 36) ctx.fillRect(x, 30, 20, 196);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // --- HUD & UI UPDATES ---
+        function showToast(msg, colorClass = 'text-white') {
+            const banner = document.getElementById('toast-banner');
+            const text = document.getElementById('toast-text');
+            text.textContent = msg;
+            text.className = `bg-slate-950/92 border border-white/25 px-4 py-2 rounded-2xl text-xs md:text-sm font-bold shadow-xl ${colorClass}`;
+            banner.style.opacity = '1';
+            clearTimeout(gameState.toastTimeout);
+            gameState.toastTimeout = setTimeout(() => {
+                banner.style.opacity = '0';
+            }, 2500);
+        }
+
+        function updateHealthHUD() {
+            document.getElementById('health-bar').style.width = `${Math.max(0, gameState.health)}%`;
+            document.getElementById('armor-bar').style.width = `${Math.max(0, gameState.armor)}%`;
+            document.getElementById('hud-money').textContent = `$${gameState.money.toLocaleString()}`;
+            document.getElementById('hud-kills').textContent = gameState.kills;
+        }
+
+        function damagePlayer(amount) {
+            if (gameState.wasted) return;
+            if (gameState.armor > 0) {
+                const absorbed = Math.min(gameState.armor, amount * 0.7);
+                gameState.armor -= absorbed;
+                amount -= absorbed;
+            }
+            gameState.health = Math.max(0, gameState.health - amount);
+            updateHealthHUD();
+
+            if (gameState.health <= 0) {
+                triggerWasted();
+            }
+        }
+
+        function triggerWasted() {
+            gameState.wasted = true;
+            if (gameState.inVehicle) toggleEnterExitVehicle(true);
+            document.getElementById('wasted-overlay').style.display = 'flex';
+            setTimeout(() => {
+                gameState.wasted = false;
+                gameState.health = 100;
+                gameState.armor = 50;
+                gameState.wantedStars = 0;
+                gameState.wantedHeat = 0;
+                gameState.money = Math.max(0, gameState.money - 500);
+                playerPhysics.pos.set(0, 0, 10);
+                playerPhysics.vel.set(0, 0, 0);
+                updateWantedUI();
+                updateHealthHUD();
+                document.getElementById('wasted-overlay').style.display = 'none';
+                showToast('🏥 خرجت من المستشفى (-$500)', 'text-emerald-300');
+            }, 3000);
+        }
+
+        function addWantedHeat(amount, reason = '') {
+            const prevStars = gameState.wantedStars;
+            gameState.wantedHeat = Math.min(500, gameState.wantedHeat + amount);
+            const newStars = Math.min(5, Math.ceil(gameState.wantedHeat / 100));
+
+            if (newStars > prevStars) {
+                gameState.wantedStars = newStars;
+                updateWantedUI();
+                if (reason) showToast(`🚨 مستوى الملاحقة: ${newStars} نجوم! (${reason})`, 'text-rose-400');
+                ensurePolicePresence();
+            }
+        }
+
+        function updateWantedUI() {
+            const stars = document.querySelectorAll('#wanted-stars svg');
+            const statusBadge = document.getElementById('police-status');
+            stars.forEach((starEl, idx) => {
+                if (idx + 1 <= gameState.wantedStars) {
+                    starEl.classList.remove('star-inactive');
+                    starEl.classList.add('star-active', 'star-flashing');
+                } else {
+                    starEl.classList.remove('star-active', 'star-flashing');
+                    starEl.classList.add('star-inactive');
+                }
+            });
+            if (gameState.wantedStars > 0) {
+                statusBadge.classList.remove('hidden');
+            } else {
+                statusBadge.classList.add('hidden');
+                document.getElementById('siren-overlay').style.opacity = '0';
+            }
+        }
+
+        function selectWeapon(index) {
+            gameState.currentWeapon = index;
+            const w = WEAPONS[index];
+            document.getElementById('weapon-label').textContent = `السلاح: ${w.name} • ${w.ammo}`;
+            document.querySelectorAll('.weapon-slot').forEach((btn, idx) => {
+                if (idx === index) {
+                    btn.className = 'weapon-slot px-2 py-1 rounded-xl text-xs font-bold bg-amber-500 text-slate-950 cursor-pointer';
+                } else {
+                    btn.className = 'weapon-slot px-2 py-1 rounded-xl text-xs font-bold text-white hover:bg-white/10 cursor-pointer';
+                }
+            });
+            // Toggle 3D weapon model in player's hand
+            playerWeaponMeshes.forEach((m, idx) => {
+                if (m) m.visible = (idx === index);
+            });
+            const crosshair = document.getElementById('crosshair');
+            if (index > 0 && !gameState.inVehicle) {
+                crosshair.classList.remove('hidden');
+            } else {
+                crosshair.classList.add('hidden');
+            }
+        }
+
+        // --- INITIALIZE 3D SCENE & BRIGHT SUNNY DAYLIGHT ---
+        function initScene() {
+            const container = document.getElementById('game-container');
+            scene = new THREE.Scene();
+
+            scene.background = new THREE.Color(0x6ec6ff);
+            scene.fog = new THREE.FogExp2(0x9bd7ff, 0.0024);
+
+            camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, 600);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.12;
+            container.appendChild(renderer.domElement);
+
+            hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x475569, 0.8);
+            hemiLight.position.set(0, 120, 0);
+            scene.add(hemiLight);
+
+            sunLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
+            sunLight.position.set(130, 195, 95);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 20;
+            sunLight.shadow.camera.far = 480;
+            const shadowBound = 175;
+            sunLight.shadow.camera.left = -shadowBound;
+            sunLight.shadow.camera.right = shadowBound;
+            sunLight.shadow.camera.top = shadowBound;
+            sunLight.shadow.camera.bottom = -shadowBound;
+            sunLight.shadow.bias = -0.0005;
+            scene.add(sunLight);
+            scene.add(sunLight.target);
+
+            // Sun Disc & Halo
+            const sunGroup = new THREE.Group();
+            const sunCore = new THREE.Mesh(
+                new THREE.SphereGeometry(14, 24, 24),
+                new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false })
+            );
+            const sunHalo = new THREE.Mesh(
+                new THREE.SphereGeometry(24, 24, 24),
+                new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.35, fog: false })
+            );
+            sunGroup.add(sunCore, sunHalo);
+            sunGroup.position.set(220, 310, 160);
+            scene.add(sunGroup);
+
+            // Daytime Clouds
+            const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, fog: false });
+            for (let i = 0; i < 18; i++) {
+                const cloud = new THREE.Group();
+                const puffs = 3 + Math.floor(Math.random() * 3);
+                for (let p = 0; p < puffs; p++) {
+                    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(8 + Math.random() * 7, 1), cloudMat);
+                    puff.position.set(p * 9 - 12, Math.random() * 3, Math.random() * 6);
+                    puff.scale.set(1.4, 0.65, 1.1);
+                    cloud.add(puff);
+                }
+                cloud.position.set((Math.random() - 0.5) * 520, 115 + Math.random() * 35, (Math.random() - 0.5) * 520);
+                scene.add(cloud);
+            }
+        }
+
+        // --- BUILD DETAILED CITY & STREET PROPS ---
+        function buildCity() {
+            const ground = new THREE.Mesh(
+                new THREE.PlaneGeometry(900, 900),
+                new THREE.MeshLambertMaterial({ color: 0x334155 })
+            );
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            const roadTex = createRoadTexture();
+            const crossTex = createCrosswalkTexture();
+
+            const buildingTextures = [
+                createBuildingTexture('#64748b', 0.35),
+                createBuildingTexture('#475569', 0.25),
+                createBuildingTexture('#94a3b8', 0.45),
+                createBuildingTexture('#78716c', 0.22),
+                createBuildingTexture('#52525b', 0.30),
+                createBuildingTexture('#b45309', 0.24)
+            ];
+
+            const roadMatNS = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.85 });
+            const roadTexEW = roadTex.clone();
+            roadTexEW.needsUpdate = true;
+            roadTexEW.center.set(0.5, 0.5);
+            roadTexEW.rotation = Math.PI / 2;
+            const roadMatEW = new THREE.MeshStandardMaterial({ map: roadTexEW, roughness: 0.85 });
+            const intersectionMat = new THREE.MeshStandardMaterial({ color: 0x272a30, roughness: 0.88 });
+            const crosswalkMat = new THREE.MeshStandardMaterial({ map: crossTex, roughness: 0.8 });
+
+            const totalRoadSpan = (GRID_RANGE * 2 + 1) * GRID_CELL;
+
+            for (let i = -GRID_RANGE; i <= GRID_RANGE + 1; i++) {
+                const roadCoord = i * GRID_CELL - GRID_CELL / 2;
+                const nsRoad = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, totalRoadSpan), roadMatNS);
+                nsRoad.rotation.x = -Math.PI / 2;
+                nsRoad.position.set(roadCoord, 0.03, 0);
+                nsRoad.receiveShadow = true;
+                scene.add(nsRoad);
+
+                const ewRoad = new THREE.Mesh(new THREE.PlaneGeometry(totalRoadSpan, ROAD_WIDTH), roadMatEW);
+                ewRoad.rotation.x = -Math.PI / 2;
+                ewRoad.position.set(0, 0.035, roadCoord);
+                ewRoad.receiveShadow = true;
+                scene.add(ewRoad);
+            }
+
+            for (let ix = -GRID_RANGE; ix <= GRID_RANGE + 1; ix++) {
+                for (let iz = -GRID_RANGE; iz <= GRID_RANGE + 1; iz++) {
+                    const cx = ix * GRID_CELL - GRID_CELL / 2;
+                    const cz = iz * GRID_CELL - GRID_CELL / 2;
+
+                    const inter = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, ROAD_WIDTH), intersectionMat);
+                    inter.rotation.x = -Math.PI / 2;
+                    inter.position.set(cx, 0.04, cz);
+                    inter.receiveShadow = true;
+                    scene.add(inter);
+
+                    const cwOffset = ROAD_WIDTH / 2 + 2.2;
+                    const cw1 = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH - 2, 3.5), crosswalkMat);
+                    cw1.rotation.x = -Math.PI / 2;
+                    cw1.position.set(cx, 0.045, cz + cwOffset);
+                    scene.add(cw1);
+
+                    const cw2 = cw1.clone();
+                    cw2.position.set(cx, 0.045, cz - cwOffset);
+                    scene.add(cw2);
+                }
+            }
+
+            const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.9 });
+            const grassMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.95 });
+
+            for (let bx = -GRID_RANGE; bx <= GRID_RANGE; bx++) {
+                for (let bz = -GRID_RANGE; bz <= GRID_RANGE; bz++) {
+                    const centerX = bx * GRID_CELL;
+                    const centerZ = bz * GRID_CELL;
+
+                    const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(BLOCK_SIZE, 0.28, BLOCK_SIZE), sidewalkMat);
+                    sidewalk.position.set(centerX, 0.14, centerZ);
+                    sidewalk.receiveShadow = true;
+                    sidewalk.castShadow = true;
+                    scene.add(sidewalk);
+
+                    if (bx === 0 && bz === 0) {
+                        const parkLawn = new THREE.Mesh(new THREE.BoxGeometry(BLOCK_SIZE - 8, 0.34, BLOCK_SIZE - 8), grassMat);
+                        parkLawn.position.set(centerX, 0.17, centerZ);
+                        parkLawn.receiveShadow = true;
+                        scene.add(parkLawn);
+
+                        const fountainBase = new THREE.Mesh(
+                            new THREE.CylinderGeometry(7, 7.5, 1.1, 24),
+                            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 })
+                        );
+                        fountainBase.position.set(centerX, 0.7, centerZ);
+                        fountainBase.castShadow = true;
+                        scene.add(fountainBase);
+
+                        const waterDisc = new THREE.Mesh(
+                            new THREE.CylinderGeometry(6.3, 6.3, 1.15, 24),
+                            new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.15, metalness: 0.3 })
+                        );
+                        waterDisc.position.set(centerX, 0.72, centerZ);
+                        scene.add(waterDisc);
+
+                        staticColliders.push({
+                            minX: centerX - 7.5, maxX: centerX + 7.5,
+                            minZ: centerZ - 7.5, maxZ: centerZ + 7.5,
+                            height: 1.5
+                        });
+
+                        [[-16, -16], [16, -16], [-16, 16], [16, 16]].forEach(([ox, oz]) => createTree(centerX + ox, centerZ + oz));
+                    } else {
+                        populateBlockBuildings(centerX, centerZ, buildingTextures);
+                    }
+
+                    populateStreetDetails(centerX, centerZ);
+                }
+            }
+        }
+
+        function populateBlockBuildings(cx, cz, textures) {
+            const subOffsets = [
+                { dx: -13, dz: -13, w: 21, d: 21 },
+                { dx: 13, dz: -13, w: 21, d: 21 },
+                { dx: -13, dz: 13, w: 21, d: 21 },
+                { dx: 13, dz: 13, w: 21, d: 21 }
+            ];
+
+            subOffsets.forEach((slot) => {
+                const isTallSkyscraper = Math.random() > 0.35;
+                const height = isTallSkyscraper ? (36 + Math.random() * 58) : (16 + Math.random() * 20);
+                const tex = textures[Math.floor(Math.random() * textures.length)].clone();
+                tex.needsUpdate = true;
+                tex.repeat.set(2, Math.max(2, Math.floor(height / 14)));
+
+                const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.2 });
+                const roofMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+
+                const mesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(slot.w, height, slot.d),
+                    [mat, mat, roofMat, roofMat, mat, mat]
+                );
+                const bx = cx + slot.dx;
+                const bz = cz + slot.dz;
+                mesh.position.set(bx, height / 2 + 0.28, bz);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                scene.add(mesh);
+
+                if (isTallSkyscraper && height > 65) {
+                    const spire = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.25, 0.6, 12, 8),
+                        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x7f1d1d })
+                    );
+                    spire.position.set(bx, height + 6, bz);
+                    scene.add(spire);
+                }
+
+                staticColliders.push({
+                    minX: bx - slot.w / 2, maxX: bx + slot.w / 2,
+                    minZ: bz - slot.d / 2, maxZ: bz + slot.d / 2,
+                    height
+                });
+                buildingFootprints.push({ x: bx, z: bz, w: slot.w, d: slot.d });
+            });
+        }
+
+        function createTree(x, z) {
+            const treeGroup = new THREE.Group();
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.35, 0.55, 3.2, 8),
+                new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 })
+            );
+            trunk.position.y = 1.6;
+            trunk.castShadow = true;
+
+            const foliageMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.8 });
+            const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(2.3, 1), foliageMat);
+            crown1.position.y = 4.0;
+            crown1.castShadow = true;
+
+            const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.7, 1), foliageMat);
+            crown2.position.set(0.8, 5.1, 0.4);
+            crown2.castShadow = true;
+
+            treeGroup.add(trunk, crown1, crown2);
+            treeGroup.position.set(x, 0.28, z);
+            scene.add(treeGroup);
+
+            staticColliders.push({ minX: x - 0.55, maxX: x + 0.55, minZ: z - 0.55, maxZ: z + 0.55, height: 6 });
+        }
+
+        function createStreetLamp(x, z, rotY) {
+            const lamp = new THREE.Group();
+            const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 });
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 7.5, 8), poleMat);
+            pole.position.y = 3.75;
+            pole.castShadow = true;
+
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 2.2), poleMat);
+            arm.position.set(0, 7.4, 0.9);
+
+            const bulb = new THREE.Mesh(
+                new THREE.BoxGeometry(0.45, 0.18, 0.8),
+                new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
+            );
+            bulb.position.set(0, 7.28, 1.7);
+
+            lamp.add(pole, arm, bulb);
+            lamp.position.set(x, 0.28, z);
+            lamp.rotation.y = rotY;
+            scene.add(lamp);
+        }
+
+        function createDynamicProp(type, x, z) {
+            let mesh;
+            let isExplosive = false;
+            if (type === 'cone') {
+                mesh = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.32, 0.85, 12),
+                    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 })
+                );
+                mesh.position.set(x, 0.45, z);
+            } else if (type === 'barrel') {
+                // Red Explosive Barrel!
+                mesh = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.42, 0.42, 1.15, 14),
+                    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4, metalness: 0.3 })
+                );
+                mesh.position.set(x, 0.85, z);
+                isExplosive = true;
+            } else {
+                const group = new THREE.Group();
+                const body = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.22, 0.26, 0.85, 10),
+                    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+                );
+                body.position.y = 0.42;
+                const cap = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.23, 10, 8),
+                    new THREE.MeshStandardMaterial({ color: 0xef4444 })
+                );
+                cap.position.y = 0.85;
+                group.add(body, cap);
+                group.position.set(x, 0.28, z);
+                mesh = group;
+            }
+            mesh.castShadow = true;
+            scene.add(mesh);
+
+            destructibleProps.push({
+                mesh,
+                vel: new THREE.Vector3(0, 0, 0),
+                angVel: new THREE.Vector3(0, 0, 0),
+                hit: false,
+                isExplosive,
+                exploded: false
+            });
+        }
+
+        function populateStreetDetails(cx, cz) {
+            const edge = BLOCK_SIZE / 2 - 1.4;
+            createStreetLamp(cx - edge, cz - edge, Math.PI / 4);
+            createStreetLamp(cx + edge, cz + edge, -Math.PI * 0.75);
+
+            if (Math.random() > 0.35) createTree(cx - edge, cz);
+            if (Math.random() > 0.35) createTree(cx + edge, cz);
+
+            if (Math.random() > 0.4) createDynamicProp('hydrant', cx + edge - 0.5, cz - edge + 2);
+            if (Math.random() > 0.55) createDynamicProp('barrel', cx - edge + 0.5, cz - edge + 4);
+            if (Math.random() > 0.5) {
+                createDynamicProp('cone', cx - edge - 1.4, cz + 6);
+                createDynamicProp('cone', cx - edge - 1.4, cz + 8);
+            }
+        }
+
+        // --- CREATE HUMANOID 3D CHARACTER (Used for Player, Pedestrians, Bots, Police) ---
+        function buildHumanoidMesh(options = {}) {
+            const {
+                jacketColor = 0x111827,
+                pantsColor = 0x1d4ed8,
+                skinColor = 0xf1c27d,
+                isPolice = false,
+                isRivalBot = false,
+                hasGun = false
+            } = options;
+
+            const group = new THREE.Group();
+            const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.6 });
+            const torsoMat = new THREE.MeshStandardMaterial({ color: isPolice ? 0x1e3a8a : jacketColor, roughness: 0.55 });
+            const pantsMat = new THREE.MeshStandardMaterial({ color: isPolice ? 0x0f172a : pantsColor, roughness: 0.8 });
+            const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.76, 0.32), torsoMat);
+            torso.position.y = 1.14;
+            torso.castShadow = true;
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.38, 0.36), skinMat);
+            head.position.y = 1.76;
+            head.castShadow = true;
+
+            const hair = new THREE.Mesh(
+                new THREE.BoxGeometry(0.38, 0.15, 0.39),
+                new THREE.MeshStandardMaterial({ color: isPolice ? 0x0f172a : 0x1c1917 })
+            );
+            hair.position.y = 1.94;
+
+            // Rival gang / player bot overhead colored marker ring
+            if (isRivalBot) {
+                const marker = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(0.18, 0),
+                    new THREE.MeshBasicMaterial({ color: 0xf97316 })
+                );
+                marker.position.y = 2.35;
+                group.add(marker);
+            }
+
+            const leftArmPivot = new THREE.Group();
+            leftArmPivot.position.set(-0.4, 1.46, 0);
+            const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.66, 0.19), torsoMat);
+            leftArm.position.y = -0.29;
+            leftArm.castShadow = true;
+            leftArmPivot.add(leftArm);
+
+            const rightArmPivot = new THREE.Group();
+            rightArmPivot.position.set(0.4, 1.46, 0);
+            const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.66, 0.19), torsoMat);
+            rightArm.position.y = -0.29;
+            rightArm.castShadow = true;
+            rightArmPivot.add(rightArm);
+
+            // Attach 3D Gun in Right Hand if armed
+            const gunMeshes = [null, null, null, null];
+            if (hasGun) {
+                // Pistol
+                const pistol = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.1, 0.14, 0.34),
+                    new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8 })
+                );
+                pistol.position.set(0, -0.56, 0.22);
+                rightArmPivot.add(pistol);
+                gunMeshes[1] = pistol;
+
+                // AK-47 Rifle
+                const akGroup = new THREE.Group();
+                const akBody = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.1, 0.15, 0.78),
+                    new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.7 })
+                );
+                const akWood = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.11, 0.14, 0.28),
+                    new THREE.MeshStandardMaterial({ color: 0x92400e })
+                );
+                akWood.position.z = -0.18;
+                const akMag = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.08, 0.24, 0.12),
+                    new THREE.MeshStandardMaterial({ color: 0x27272a })
+                );
+                akMag.position.set(0, -0.14, 0.08);
+                akMag.rotation.x = 0.25;
+                akGroup.add(akBody, akWood, akMag);
+                akGroup.position.set(0, -0.56, 0.34);
+                rightArmPivot.add(akGroup);
+                gunMeshes[2] = akGroup;
+
+                // RPG-7 Rocket Launcher
+                const rpgGroup = new THREE.Group();
+                const tube = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.08, 0.08, 1.15, 10),
+                    new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.6 })
+                );
+                tube.rotation.x = Math.PI / 2;
+                const warhead = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.13, 0.32, 10),
+                    new THREE.MeshStandardMaterial({ color: 0xb91c1c })
+                );
+                warhead.rotation.x = Math.PI / 2;
+                warhead.position.z = 0.68;
+                rpgGroup.add(tube, warhead);
+                rpgGroup.position.set(0, -0.45, 0.25);
+                rightArmPivot.add(rpgGroup);
+                gunMeshes[3] = rpgGroup;
+            }
+
+            const leftLegPivot = new THREE.Group();
+            leftLegPivot.position.set(-0.16, 0.76, 0);
+            const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.7, 0.25), pantsMat);
+            leftLeg.position.y = -0.35;
+            leftLeg.castShadow = true;
+            const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.13, 0.32), shoeMat);
+            leftShoe.position.set(0, -0.68, 0.04);
+            leftLegPivot.add(leftLeg, leftShoe);
+
+            const rightLegPivot = new THREE.Group();
+            rightLegPivot.position.set(0.16, 0.76, 0);
+            const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.7, 0.25), pantsMat);
+            rightLeg.position.y = -0.35;
+            rightLeg.castShadow = true;
+            const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.13, 0.32), shoeMat);
+            rightShoe.position.set(0, -0.68, 0.04);
+            rightLegPivot.add(rightLeg, rightShoe);
+
+            group.add(torso, head, hair, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot);
+            return { group, leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot, gunMeshes };
+        }
+
+        function createPlayerCharacter() {
+            const built = buildHumanoidMesh({
+                jacketColor: 0x111827,
+                pantsColor: 0x1d4ed8,
+                hasGun: true
+            });
+            playerGroup = built.group;
+            playerParts = built;
+            playerWeaponMeshes = built.gunMeshes;
+            playerGroup.position.copy(playerPhysics.pos);
+            scene.add(playerGroup);
+            selectWeapon(2); // Start equipped with AK-47!
+        }
+
+        // --- CREATE VEHICLES: 3-WHEELED TUK-TUK, SPORTS CARS, SEDANS, POLICE ---
+        function createTukTuk(options) {
+            const { x, z, yaw = 0, color = 0xfacc15, isAI = true } = options; // Iconic Yellow/Orange Iraqi Tuk-Tuk!
+
+            const carRoot = new THREE.Group();
+            const chassisPivot = new THREE.Group();
+            carRoot.add(chassisPivot);
+
+            const bodyMat = new THREE.MeshStandardMaterial({ color, metalness: 0.35, roughness: 0.3 });
+            const blackTrimMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.75 });
+            const canopyMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+            const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+
+            // Rear Passenger Cabin Tub
+            const rearTub = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.72, 1.55), bodyMat);
+            rearTub.position.set(0, 0.62, -0.45);
+            rearTub.castShadow = true;
+            rearTub.receiveShadow = true;
+            chassisPivot.add(rearTub);
+
+            // Narrow Tapered Front Nose Shield
+            const frontNose = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.85, 0.85), bodyMat);
+            frontNose.position.set(0, 0.68, 0.72);
+            frontNose.castShadow = true;
+            chassisPivot.add(frontNose);
+
+            // Black Bumper & Mudguard
+            const frontFender = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.22, 0.65), blackTrimMat);
+            frontFender.position.set(0, 0.45, 1.05);
+            chassisPivot.add(frontFender);
+
+            // Passenger Bench Seat & Driver Seat
+            const seatMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.7 });
+            const rearSeat = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.22, 0.55), seatMat);
+            rearSeat.position.set(0, 0.78, -0.82);
+            const driverSeat = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.2, 0.48), seatMat);
+            driverSeat.position.set(0, 0.76, 0.12);
+            chassisPivot.add(rearSeat, driverSeat);
+
+            // Canopy Roof & Support Pillars (Open-sided Tuk-Tuk style)
+            const roof = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.14, 2.15), canopyMat);
+            roof.position.set(0, 1.72, -0.18);
+            roof.castShadow = true;
+            chassisPivot.add(roof);
+
+            // Windshield Frame & Glass
+            const windFrame = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.62, 0.08), blackTrimMat);
+            windFrame.position.set(0, 1.38, 0.82);
+            windFrame.rotation.x = -0.18;
+            const windGlass = new THREE.Mesh(
+                new THREE.PlaneGeometry(0.98, 0.48),
+                new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+            );
+            windGlass.position.set(0, 1.38, 0.83);
+            windGlass.rotation.x = -0.18;
+            chassisPivot.add(windFrame, windGlass);
+
+            // Rear Canopy Pillars
+            [-0.7, 0.7].forEach(px => {
+                const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.85, 8), chromeMat);
+                pillar.position.set(px, 1.32, -1.12);
+                chassisPivot.add(pillar);
+            });
+
+            // Single Big Round Tuk-Tuk Headlight & Taillights
+            const headlight = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.16, 0.16, 0.1, 14),
+                new THREE.MeshBasicMaterial({ color: 0xfef08a })
+            );
+            headlight.rotation.x = Math.PI / 2;
+            headlight.position.set(0, 0.82, 1.16);
+            chassisPivot.add(headlight);
+
+            [-0.55, 0.55].forEach(tx => {
+                const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.06), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+                tl.position.set(tx, 0.68, -1.24);
+                chassisPivot.add(tl);
+            });
+
+            // 3 Wheels: 1 Front Steerable Wheel + 2 Rear Wheels
+            const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+            const rimMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.3 });
+
+            const wheelConfigs = [
+                { x: 0, z: 1.05, front: true },          // Single front wheel
+                { x: -0.78, z: -0.78, front: false },    // Rear left
+                { x: 0.78, z: -0.78, front: false }      // Rear right
+            ];
+
+            const wheels = [];
+            wheelConfigs.forEach(wp => {
+                const steerPivot = new THREE.Group();
+                steerPivot.position.set(wp.x, 0.32, wp.z);
+
+                const spinMesh = new THREE.Group();
+                const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 16), tireMat);
+                tire.rotation.z = Math.PI / 2;
+                tire.castShadow = true;
+
+                const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.24, 10), rimMat);
+                rim.rotation.z = Math.PI / 2;
+
+                spinMesh.add(tire, rim);
+                steerPivot.add(spinMesh);
+                carRoot.add(steerPivot);
+                wheels.push({ steerPivot, spinMesh, front: wp.front });
+            });
+
+            carRoot.position.set(x, 0, z);
+            carRoot.rotation.y = yaw;
+            scene.add(carRoot);
+
+            const tuktukObj = {
+                mesh: carRoot,
+                chassisPivot,
+                wheels,
+                type: 'tuktuk',
+                displayName: 'تكتك بغداد 🛺',
+                isAI,
+                pos: carRoot.position,
+                yaw,
+                speed: 0,
+                steerAngle: 0,
+                maxSpeed: 31,
+                accel: 24,
+                turnSpeed: 3.3, // Super agile tight turning!
+                hp: 140,
+                destroyed: false,
+                aiTimer: Math.random() * 4,
+                aiTargetYaw: yaw
+            };
+
+            vehicles.push(tuktukObj);
+            return tuktukObj;
+        }
+
+        function createVehicle(options) {
+            if (options.type === 'tuktuk') return createTukTuk(options);
+
+            const { x, z, yaw = 0, color = 0xef4444, type = 'civilian', isAI = true } = options;
+
+            const carRoot = new THREE.Group();
+            const chassisPivot = new THREE.Group();
+            carRoot.add(chassisPivot);
+
+            const isPolice = type === 'police';
+            const isSports = type === 'sports';
+
+            const width = isSports ? 2.15 : 2.05;
+            const length = isSports ? 4.65 : 4.45;
+            const bodyHeight = isSports ? 0.62 : 0.72;
+
+            const paintMat = new THREE.MeshStandardMaterial({
+                color: isPolice ? 0x0f172a : color,
+                metalness: 0.55,
+                roughness: 0.22
+            });
+            const whiteDoorMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.3, roughness: 0.3 });
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9, roughness: 0.1 });
+
+            const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(width, bodyHeight, length), paintMat);
+            lowerBody.position.y = 0.68;
+            lowerBody.castShadow = true;
+            lowerBody.receiveShadow = true;
+            chassisPivot.add(lowerBody);
+
+            if (isPolice) {
+                const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(width + 0.03, bodyHeight * 0.88, length * 0.46), whiteDoorMat);
+                doorPanel.position.y = 0.68;
+                chassisPivot.add(doorPanel);
+            }
+
+            const cabinLength = isSports ? 2.0 : 2.3;
+            const cabinHeight = isSports ? 0.52 : 0.62;
+            const cabin = new THREE.Mesh(
+                new THREE.BoxGeometry(width * 0.84, cabinHeight, cabinLength),
+                isPolice ? whiteDoorMat : paintMat
+            );
+            cabin.position.set(0, 0.68 + bodyHeight / 2 + cabinHeight / 2 - 0.03, isSports ? -0.2 : -0.15);
+            cabin.castShadow = true;
+            chassisPivot.add(cabin);
+
+            const windshield = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.78, cabinHeight * 0.82), glassMat);
+            windshield.position.set(0, cabin.position.y, cabin.position.z + cabinLength / 2 + 0.01);
+            chassisPivot.add(windshield);
+
+            if (isSports) {
+                const spoilerWing = new THREE.Mesh(new THREE.BoxGeometry(width * 0.95, 0.08, 0.32), paintMat);
+                spoilerWing.position.set(0, 1.24, -length / 2 + 0.25);
+                chassisPivot.add(spoilerWing);
+            }
+
+            const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+            const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+            [-width * 0.34, width * 0.34].forEach(lx => {
+                const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.08), headLightMat);
+                hl.position.set(lx, 0.72, length / 2 + 0.01);
+                chassisPivot.add(hl);
+
+                const tl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.08), tailLightMat);
+                tl.position.set(lx, 0.74, -length / 2 - 0.01);
+                chassisPivot.add(tl);
+            });
+
+            let sirenRed = null, sirenBlue = null;
+            if (isPolice) {
+    
